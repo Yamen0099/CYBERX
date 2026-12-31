@@ -1,0 +1,75 @@
+name: Build unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, eh12-ios-build]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
+      - name: Generate app icon
+        run: |
+          python3 - <<'PYEOF'
+          import zlib, struct, os
+          W=H=1024
+          raw=b''
+          for y in range(H):
+              row=bytearray()
+              for x in range(W):
+                  dx=x-512; dy=y-512; d=(dx*dx+dy*dy)**0.5
+                  if d<300: r,g,b=212,175,55
+                  elif d<340: r,g,b=245,230,200
+                  else: r,g,b=10,10,10
+                  row+=bytes((r,g,b))
+              raw+=b'\x00'+bytes(row)
+          def chunk(t,data):
+              c=t+data; return struct.pack('>I',len(data))+c+struct.pack('>I',zlib.crc32(c)&0xffffffff)
+          png=b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',W,H,8,2,0,0,0))+chunk(b'IDAT',zlib.compress(raw))+chunk(b'IEND',b'')
+          os.makedirs('EH12GoldBot/Assets.xcassets/AppIcon.appiconset',exist_ok=True)
+          open('EH12GoldBot/Assets.xcassets/AppIcon.appiconset/icon-1024.png','wb').write(png)
+          PYEOF
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild \
+            -project EH12GoldBot.xcodeproj \
+            -scheme EH12GoldBot \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package IPA
+        run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -1)
+          echo "App: $APP"
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -r EH12-GoldBot-unsigned.ipa Payload
+          ls -lh EH12-GoldBot-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EH12-GoldBot-unsigned-ipa
+          path: EH12-GoldBot-unsigned.ipa
+
+      - name: Publish IPA release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "ipa-${{ github.run_number }}" EH12-GoldBot-unsigned.ipa --title "EH12 GoldBot IPA ${{ github.run_number }}" --notes "Unsigned IPA - sign before installing"
