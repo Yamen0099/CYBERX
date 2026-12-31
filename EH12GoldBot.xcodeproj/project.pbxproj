@@ -132,8 +132,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				A10000000000000000000010 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* Theme.swift */; };
-		A10000000000000000000008 /* Assets.xcassets in Resources */,
+				A10000000000000000000008 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
